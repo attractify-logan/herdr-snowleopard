@@ -10,7 +10,7 @@ import {
   window as appWindow, exec,
 } from "herdr";
 import {
-  C, FONT, GLYPH, ICON, pill, paint, rrect, vgrad, fillGrad, openMenu, closeMenus, menuSize, shortcut, shown, plural, torn, tabInfo, canTear, remoteSpaceItems, pref, openSheet,
+  C, FONT, GLYPH, ICON, scaled, pill, paint, rrect, vgrad, fillGrad, openMenu, closeMenus, menuSize, shortcut, shown, plural, torn, tabInfo, canTear, remoteSpaceItems, pref, openSheet,
   fitFrame, takeAskMark, winState,
   gauge, programIcon, fullScreen,
 } from "./kit.js";
@@ -164,6 +164,7 @@ export default class MenuBar {
           { label: "Quit Herdr", shortcut: sc("app.quit"), act: { run: ["app.quit"] } },
         ];
       case "file": {
+        const remote = remoteSpaceItems();
         const agentRows = this.agentsToRun.map((a) => ({
           label: a.name,
           icon: a.icon && !a.tint ? a.icon : null,
@@ -171,9 +172,9 @@ export default class MenuBar {
         }));
         return [
           { label: "New Tab", shortcut: sc("tab.new"), act: { run: ["tab.new", {}] } },
-          { label: "New Space", shortcut: sc("space.new"), act: { run: ["space.new", {}] } },
+          { label: remote.length ? "New Space on This Mac" : "New Space", shortcut: sc("space.new"), act: { run: ["space.new", { machine: "" }] } },
           { label: "New Space in Folder…", act: { newSpaceIn: true } },
-          ...remoteSpaceItems(),
+          ...remote,
           ...(agentRows.length ? [{ sep: true }, { label: "New Tab with Agent", header: true }, ...agentRows] : []),
           { sep: true },
           { label: "Split Pane Right", shortcut: sc("pane.split:right"), act: { run: ["pane.split", { direction: "right" }] }, disabled: !focused()?.pane },
@@ -311,10 +312,10 @@ export default class MenuBar {
     if (extra) {
       // The extras end at the window's right edge: the title's x plus the widths from it on (Spotlight is 30).
       const order = ["usage", "agents", "machines", "clock", "user"];
-      const edge = order.slice(order.indexOf(name)).reduce((n, k) => n + (this.widths[k] ?? 0), bounds.x + 30);
-      x = Math.max(0, Math.min(bounds.x, edge - menuSize(items).w - 4));
+      const edge = order.slice(order.indexOf(name)).reduce((n, k) => n + (this.widths[k] ?? 0), bounds.x + scaled(30));
+      x = Math.max(0, Math.min(bounds.x, edge - scaled(menuSize(items).w + 4)));
     }
-    openMenu(items, bounds ? { x, y: 22 } : undefined, { owner: name, attached: true });
+    openMenu(items, bounds ? { x, y: scaled(22) } : undefined, { owner: name, attached: true });
   }
 
   /** Key commands: "apple", "app", "file", ... open that menu (Ctrl-F2 walks them, as in Aqua). */
@@ -332,12 +333,12 @@ export default class MenuBar {
       name = order[(i + 1) % order.length];
     }
     if (!order.includes(name)) return false;
-    let x = 10;
+    let x = scaled(10);
     for (const n of order) {
       if (n === name) break;
       x += this.widths[n] ?? 0;
     }
-    this.open(name, { x, y: 0, width: this.widths[name] ?? 40, height: 22 });
+    this.open(name, { x, y: 0, width: this.widths[name] ?? scaled(40), height: scaled(22) });
     return true;
   }
 

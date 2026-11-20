@@ -6,7 +6,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, closeOverlay, shared, setShared, run } from "herdr";
-import { C, FONT, MENU, GLYPH, paint, rrect, vgrad, perform, bead } from "./kit.js";
+import { C, FONT, MENU, GLYPH, unzoomSize, paint, rrect, vgrad, perform, bead } from "./kit.js";
 
 export default class Menu {
   init(_p, cx) {
@@ -35,11 +35,11 @@ export default class Menu {
     closeOverlay(p.overlay);
   }
 
-  /** The menu body's size: the popup less its shadow margins. */
-  body() {
+  /** The menu body's size in design px: the popup less its shadow margins. */
+  body(sz = unzoomSize(this.size)) {
     const sh = MENU.shadow;
     const l = props()?.lpad ?? sh;
-    return { w: Math.max(0, (this.size?.width ?? 0) - l - sh), h: Math.max(0, (this.size?.height ?? 0) - sh), l };
+    return { w: Math.max(0, (sz?.width ?? 0) - l - sh), h: Math.max(0, (sz?.height ?? 0) - sh), l };
   }
 
   /** Does any row carry an icon? Then every row's text starts after the icon column. */
@@ -130,7 +130,7 @@ export default class Menu {
         .child(it.label);
     const on = i === this.at && !it.disabled;
     const fg = it.disabled ? C.disabled : on ? "#ffffff" : C.text;
-    const bw = this.body().w;
+    const bw = this.bodyW ?? 0;
     const lead = div()
       .w(this.lead())
       .flex_none()
@@ -183,10 +183,12 @@ export default class Menu {
   render(_cx) {
     const p = props() ?? {};
     const items = this.items();
-    const { w, h, l } = this.body();
+    const sz = unzoomSize(this.size);
+    const { w, h, l } = this.body(sz);
+    this.bodyW = w;
     const sh = MENU.shadow;
-    const W = this.size?.width ?? 0;
-    const H = this.size?.height ?? 0;
+    const W = sz?.width ?? 0;
+    const H = sz?.height ?? 0;
     // Hanging from the menu bar: square top corners. Popped up: round all four.
     const r = p.attached ? [0, 0, 5, 5] : [5, 5, 5, 5];
     return v_flex()

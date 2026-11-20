@@ -18,7 +18,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { props, exec, closeOverlay, setShared, shared, run } from "herdr";
 import {
-  C, FONT, GLYPH, ICON, key, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
+  C, FONT, GLYPH, ICON, key, zoom, unzoom, unzoomSize, scaled, scrollHeight, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
   closeWin, zoomWin, startTornResize, dockApps, appIcon, appName, openWin, slackTab, aquaScrollbar, dragScroll, endScroll,
 } from "./kit.js";
 import { KEEP, KEYCHAIN, slackApi, slackSignIn, loadUsers, loadConvs, unread, markSeen, slackShown, savedToken, direct, latest, noteLatest, DEMO } from "./slackwatch.js";
@@ -581,7 +581,9 @@ export default class Slack {
     if (!p) return openMenu(items, undefined, { owner: "slack-conv" });
     const { h } = menuSize(items);
     const a = appSize();
-    openMenu(items, { x: p.x, y: a && p.y + h + 12 > a.h ? Math.max(24, p.y - h) : p.y }, { owner: "slack-conv" });
+    const sh = scaled(h);
+    const ah = a ? scaled(a.h) : 0;
+    openMenu(items, { x: p.x, y: ah && p.y + sh + scaled(12) > ah ? Math.max(scaled(24), p.y - sh) : p.y }, { owner: "slack-conv" });
   }
 
   /** A change picked from a menu (kit.js perform → sl.slack pick). */
@@ -698,8 +700,9 @@ export default class Slack {
     this.drawn = `${this.vis.lo},${this.vis.hi}`;
     // A virtual list (the one kind a script can scroll) takes each row's height. Each
     // message is measured once at this width, drawn unseen behind the list.
-    const w = Math.max(0, (this.feedW ?? 0) - 15);
-    const hs = this.heights(w);
+    const w = Math.max(0, Math.round(unzoom(this.feedW ?? 0)) - 15);
+    const hk = `${w}@${zoom()}`;
+    const hs = this.heights(hk);
     const sizes = rows.map((m) => hs.get(m.ts) ?? 60);
     const todo = w > 0 ? rows.filter((m) => !hs.has(m.ts)).slice(0, 60) : [];
     return v_flex()
@@ -738,7 +741,7 @@ export default class Slack {
                     v_flex()
                       .id(`ms-${m.ts}`)
                       .w(w)
-                      .on_size_change((size, cx) => this.measured(w, m.ts, size.height, cx))
+                      .on_size_change((size, cx) => this.measured(hk, m.ts, unzoom(size.height), cx))
                       .child(this.message(m, thread)),
                   ),
                 ),
@@ -774,7 +777,7 @@ export default class Slack {
   scrollbar(sizes) {
     const count = sizes.length;
     const { lo, hi } = this.vis;
-    const view = this.sb.h ?? 0;
+    const view = scrollHeight(this.sb);
     // In pixels, from the measured heights: where each row starts, and the whole.
     const at = [];
     let total = 0;
@@ -834,7 +837,7 @@ export default class Slack {
   }
 
   composer(live) {
-    const w = Math.max(0, (this.size?.width ?? 0) - SIDE - 3 - 24);
+    const w = Math.max(0, (this.size ? unzoom(this.size.width) : 0) - SIDE - 3 - 24);
     const h = 26;
     return div()
       .id("sl-compose")
@@ -965,10 +968,11 @@ export default class Slack {
           .on_mouse_down("left", (e, cx) => {
             cx.stop_propagation();
             const b = e.bounds;
-            if (!b || !this.size) return;
-            const fw = Math.round(this.size.width);
-            const fh = Math.round(this.size.height);
-            startTornResize(null, e, { x: Math.round(b.x + b.width - fw), y: Math.round(b.y + b.height - fh), w: fw, h: fh }, "slack");
+            const sz = unzoomSize(this.size);
+            if (!b || !sz) return;
+            const fw = Math.round(sz.width);
+            const fh = Math.round(sz.height);
+            startTornResize(null, e, { x: Math.round(unzoom(b.x + b.width) - fw), y: Math.round(unzoom(b.y + b.height) - fh), w: fw, h: fh }, "slack");
           }),
       );
   }
@@ -1048,8 +1052,9 @@ export default class Slack {
       this.closing = true;
       closeOverlay(p.overlay);
     }
-    const w = this.size?.width ?? props()?.size?.[0] ?? 0;
-    const h = this.size?.height ?? props()?.size?.[1] ?? 0;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? props()?.size?.[0] ?? 0;
+    const h = sz?.height ?? props()?.size?.[1] ?? 0;
     const live = key();
     const body = !this.ready
       ? div().flex_1().h_full().bg("#ffffff")

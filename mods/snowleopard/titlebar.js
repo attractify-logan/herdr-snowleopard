@@ -9,7 +9,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, focused, panes, run, knownAgents, shared, window as appWindow } from "herdr";
 import {
-  C, GLYPH, ICON, key, paint, rrect, vgrad, embossed, bead, textured, openMenu, closeMenus, shortcut, shown,
+  C, GLYPH, ICON, key, unzoom, unzoomSize, scaled, paint, rrect, vgrad, embossed, bead, textured, openMenu, closeMenus, shortcut, shown,
   startDrag, toggleZoom, reportSize, remoteSpaceItems, tabLabel, fullScreen, toggleFullScreen, followNativeFullScreen,
 } from "./kit.js";
 
@@ -52,19 +52,20 @@ export default class TitleBar {
             .child(bead(on ? kind : "off", 14, this.lit ? glyph : null))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             // Green in full screen: out of it, as Lion's window does.
-            .on_click(() => (command ? run(command) : fullScreen() ? toggleFullScreen() : toggleZoom(this.size?.width))),
+            .on_click(() => (command ? run(command) : fullScreen() ? toggleFullScreen() : toggleZoom(unzoom(this.size?.width)))),
         ),
       );
   }
 
   newItems() {
     const sc = shortcut;
+    const remote = remoteSpaceItems();
     const rows = this.agentsToRun.map((a) => ({ label: a.name, icon: a.icon && !a.tint ? a.icon : null, act: { run: ["tab.new", { argv: a.run }] } }));
     return [
       { label: "New Tab", shortcut: sc("tab.new"), act: { run: ["tab.new", {}] } },
-      { label: "New Space", shortcut: sc("space.new"), act: { run: ["space.new", {}] } },
+      { label: remote.length ? "New Space on This Mac" : "New Space", shortcut: sc("space.new"), act: { run: ["space.new", { machine: "" }] } },
       { label: "New Space in Folder…", act: { newSpaceIn: true } },
-      ...remoteSpaceItems(),
+      ...remote,
       ...(rows.length ? [{ sep: true }, { label: "New Tab with Agent", header: true }, ...rows] : []),
     ];
   }
@@ -92,15 +93,16 @@ export default class TitleBar {
   popup(items, e, owner) {
     const m = closeMenus();
     const b = e.bounds;
-    openMenu(items, b ? { x: b.x, y: b.y + b.height + 2 } : undefined, { owner });
+    openMenu(items, b ? { x: b.x, y: b.y + b.height + scaled(2) } : undefined, { owner });
   }
 
   render(_cx) {
     // A resize drag holds the window's size report until it's over (see desk.js).
     if (this.size && !shared("sl.dragging")) reportSize("window", this.size);
     followNativeFullScreen();
-    const w = this.size?.width ?? 0;
-    const h = this.size?.height ?? 58;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? 0;
+    const h = sz?.height ?? 58;
     const live = key();
     const s = spaces().find((x) => x.active);
     const tab = s?.tabs.find((t) => t.active);
@@ -146,8 +148,8 @@ export default class TitleBar {
       // Drag the title bar (or the toolbar's bare parts) to move the window; double-click zooms it.
       .on_mouse_down("left", (e, cx) => {
         closeMenus();
-        if (e.click_count >= 2) toggleZoom(this.size?.width);
-        else startDrag("move", e, this.size?.width);
+        if (e.click_count >= 2) toggleZoom(unzoom(this.size?.width));
+        else startDrag("move", e, unzoom(this.size?.width));
         cx.stop_propagation();
       })
       .relative()

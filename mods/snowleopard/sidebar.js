@@ -15,7 +15,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Scrollbar } from "gpui-base";
 import { spaces, agents, machines, panes, terminals, run, setAgentOrder } from "herdr";
 import {
-  C, FONT, GLYPH, ICON, key, paint, rrect, vgrad, fillGrad, embossed, pill, statusMark, programIcon, tabIcon, openMenu,
+  C, FONT, GLYPH, ICON, key, unzoom, scaled, paint, rrect, vgrad, fillGrad, embossed, pill, statusMark, programIcon, tabIcon, openMenu,
   closeMenus, textured, menuSize, spaceItems, remoteSpaceItems, tabLabel, askCloseTab,
   torn, raiseTorn, tabClose, leadProgram, shortcut, contextLevels, gauge, WIN_APPS, winState, openWin, dockApps, appName,
   appImage, BUILTIN_APPS, SEEDED_APPS,
@@ -84,7 +84,7 @@ export default class Sidebar {
   row(id, o) {
     const sel = Boolean(o.selected);
     const live = key();
-    const w = this.size?.width ?? 200;
+    const w = this.rowW ?? 200;
     return h_flex()
       .id(id)
       .relative()
@@ -279,12 +279,13 @@ export default class Sidebar {
     closeMenus();
     const items = spaceItems(s);
     const b = e.bounds;
-    const at = above && b ? { x: b.x, y: b.y - menuSize(items).h - 2 } : e.position ? { x: e.position.x, y: e.position.y } : undefined;
+    const at = above && b ? { x: b.x, y: b.y - scaled(menuSize(items).h + 2) } : e.position ? { x: e.position.x, y: e.position.y } : undefined;
     openMenu(items, at, { owner: `space-${s.id}` });
   }
 
   render(_cx) {
     const live = key();
+    this.rowW = this.size ? unzoom(this.size.width) : 200;
     const all = spaces();
     const ags = agents();
     const ctx = contextLevels();
@@ -350,13 +351,13 @@ export default class Sidebar {
       if (this.fold[id]) continue;
       if (g.state !== "ready" && !g.list.length)
         sections.push(h_flex().h(ROW).pl(18).text_size(11).italic().text_color(C.gray).child(g.state === "loading" ? "Connecting…" : "Unavailable"));
-      else if (!g.list.length && g.name)
+      else if (!g.list.length)
         sections.push(
-          this.row(`new-${g.name}`, {
-            icon: image(ICON.folderNet).w(16).h(16).opacity(0.55),
+          this.row(`new-${g.name ?? "local"}`, {
+            icon: image(g.name ? ICON.folderNet : ICON.folder).w(16).h(16).opacity(0.55),
             label: "New Space…",
-            onClick: () => run("space.new", { machine: g.name }),
-          }).tooltip(`Make a space on ${g.name}`),
+            onClick: () => run("space.new", { machine: g.name ?? "" }),
+          }).tooltip(`Make a space on ${g.name ?? "This Mac"}`),
         );
       const mk = g.name ?? "";
       const shown = g.list.find((s) => s.active);
@@ -456,16 +457,16 @@ export default class Sidebar {
                     onDown: (e) => {
                       closeMenus();
                       const items = [
-                        { label: "New Space on This Mac", act: { run: ["space.new", {}] } },
+                        { label: "New Space on This Mac", act: { run: ["space.new", { machine: "" }] } },
                         ...remoteSpaceItems(),
                         { sep: true },
                         { label: "New Space in Folder…", act: { newSpaceIn: true } },
                       ];
                       const b = e.bounds;
-                      openMenu(items, b ? { x: b.x, y: b.y - menuSize(items).h - 2 } : undefined, { owner: "sb-add" });
+                      openMenu(items, b ? { x: b.x, y: b.y - scaled(menuSize(items).h + 2) } : undefined, { owner: "sb-add" });
                     },
                   }
-                : { id: "sb-add", glyph: GLYPH.plus, size: 10, w: 26, tooltip: "New space", onClick: () => run("space.new", {}) },
+                : { id: "sb-add", glyph: GLYPH.plus, size: 10, w: 26, tooltip: "New space", onClick: () => run("space.new", { machine: "" }) },
               {
                 id: "sb-gear",
                 glyph: GLYPH.gear,

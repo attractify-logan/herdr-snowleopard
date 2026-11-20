@@ -14,7 +14,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextView, EditorState, Editor, v_virtual_list, VirtualListScrollHandle, Scrollbar } from "gpui-base";
 import { props, exec, readTextFile, writeTextFile, closeOverlay } from "herdr";
 import {
-  C, FONT, GLYPH, ICON, key, paint, rrect, vgrad, fillGrad, embossed, bead, textured, closeMenus, winState, setWin, noteWinSpot,
+  C, FONT, GLYPH, ICON, key, unzoom, unzoomSize, paint, rrect, vgrad, fillGrad, embossed, bead, textured, closeMenus, winState, setWin, noteWinSpot,
   closeWin, zoomWin, startTornResize, aquaScrollbar, dragScroll, endScroll,
 } from "./kit.js";
 import { obsidianVault } from "./kit.js";
@@ -963,10 +963,11 @@ export default class Notes {
           .on_mouse_down("left", (e, cx) => {
             cx.stop_propagation();
             const b = e.bounds;
-            if (!b || !this.size) return;
-            const fw = Math.round(this.size.width);
-            const fh = Math.round(this.size.height);
-            startTornResize(null, e, { x: Math.round(b.x + b.width - fw), y: Math.round(b.y + b.height - fh), w: fw, h: fh }, "notes");
+            const sz = unzoomSize(this.size);
+            if (!b || !sz) return;
+            const fw = Math.round(sz.width);
+            const fh = Math.round(sz.height);
+            startTornResize(null, e, { x: Math.round(unzoom(b.x + b.width) - fw), y: Math.round(unzoom(b.y + b.height) - fh), w: fw, h: fh }, "notes");
           }),
       );
   }
@@ -978,8 +979,9 @@ export default class Notes {
       this.closing = true;
       closeOverlay(p.overlay);
     }
-    const w = this.size?.width ?? props()?.size?.[0] ?? 0;
-    const h = this.size?.height ?? props()?.size?.[1] ?? 0;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? props()?.size?.[0] ?? 0;
+    const h = sz?.height ?? props()?.size?.[1] ?? 0;
     const live = key();
     return div()
       .id("root")

@@ -9,7 +9,7 @@
 import { div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import {
-  keys, machines, terminals, openOverlay, closeOverlay, pickFolder, shared, setShared, run, exec, spaces, agents, panes, layout, appHome, home, readTextFile,
+  keys, machines, terminals, openOverlay, closeOverlay, pickFolder, shared, setShared, run, exec, spaces, agents, panes, layout, settings, appHome, home, readTextFile,
   window as appWindow,
 } from "herdr";
 
@@ -105,6 +105,58 @@ export const GLYPH = {
  *  Aqua window looks active while Herdr is in front. */
 export function key() {
   return appWindow()?.active !== false;
+}
+
+// ---- zoom
+//
+// Herdr scales every pixel length a script writes (styles, paths, layout.resize,
+// overlay width/height) by settings().zoom, while measurements from the host
+// (on_size_change, window.viewport_size/mouse_position, event bounds/position)
+// and openOverlay({ at }) stay in raw screen px. Convert at those boundaries so
+// every part works in design px at any zoom.
+
+/** The app's current zoom factor (1 = as designed). */
+export function zoom() {
+  const z = Number(settings()?.zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
+/** Converts a measured screen-px length to design px. */
+export function unzoom(n) {
+  return n == null ? n : n / zoom();
+}
+
+/** Converts a design-px length to screen px. */
+export function scaled(n) {
+  return n == null ? n : n * zoom();
+}
+
+/** Converts a measured `{ width, height }` size to design px. */
+export function unzoomSize(s) {
+  if (!s) return null;
+  const z = zoom();
+  return { width: s.width / z, height: s.height / z };
+}
+
+/** Converts a measured `{ x, y }` point to design px. */
+export function unzoomPoint(p) {
+  if (!p) return null;
+  const z = zoom();
+  return { x: p.x / z, y: p.y / z };
+}
+
+/** Converts measured `{ x, y, width, height }` bounds to design px. */
+export function unzoomBounds(b) {
+  if (!b) return null;
+  const z = zoom();
+  return { x: b.x / z, y: b.y / z, width: b.width / z, height: b.height / z };
+}
+
+/** Converts a design-px `{ x, y }` spot to screen px for openOverlay({ at }). */
+export function toScreen(p) {
+  if (!p) return null;
+  const z = zoom();
+  return { x: Math.round(p.x * z), y: Math.round(p.y * z) };
 }
 
 // ---- text
@@ -339,9 +391,14 @@ const SCROLL_ARROW = 15;
  * The thumb drags while the view passes its mouse moves to dragScroll(state, ...)
  * and its mouse ups to endScroll(state).
  */
+/** The measured viewport height of an aquaScrollbar, in design px. */
+export function scrollHeight(st) {
+  return Math.round(unzoom(st?.rawH ?? 0));
+}
+
 export function aquaScrollbar(o) {
   const st = o.state;
-  const h = st.h ?? 0;
+  const h = scrollHeight(st);
   const track = Math.max(0, h - 2 * SCROLL_ARROW);
   const w = SCROLL_W;
   const can = o.count > 0 && o.shown < o.count;
@@ -371,8 +428,8 @@ export function aquaScrollbar(o) {
     .w(w)
     .h_full()
     .on_size_change((size, cx) => {
-      if (Math.round(size.height) !== st.h) {
-        st.h = Math.round(size.height);
+      if (Math.round(size.height) !== Math.round(st.rawH ?? -1)) {
+        st.rawH = size.height;
         cx.notify();
       }
     })
@@ -398,8 +455,8 @@ export function aquaScrollbar(o) {
             .on_mouse_down("left", (e, cx) => {
               cx.stop_propagation();
               if (!can || !e.bounds) return;
-              const y = e.position.y - e.bounds.y;
-              if (y >= ty && y <= ty + th) st.drag = { y: e.position.y, first: o.first, per: Math.max(1, o.count - o.shown) / Math.max(1, track - th), onDrag: o.onDrag };
+              const y = unzoom(e.position.y - e.bounds.y);
+              if (y >= ty && y <= ty + th) st.drag = { y: e.position.y, first: o.first, per: Math.max(1, o.count - o.shown) / Math.max(1, scaled(track - th)), onDrag: o.onDrag };
               else o.onPage(y < ty ? -1 : 1, cx);
             }),
         )
@@ -739,8 +796,10 @@ export function menuSize(items, min = 0) {
 export function openMenu(items, at, o = {}) {
   const { w, h } = menuSize(items, o.minWidth ?? 0);
   // The popup is MENU.shadow larger on the left, right and bottom, for the drop shadow.
+  // `at` is in screen px; width/height and lpad are in design px.
+  const z = zoom();
   const sh = MENU.shadow;
-  const left = at ? Math.max(0, at.x - sh) : 0;
+  const left = at ? Math.max(0, at.x - sh * z) : 0;
   const id = openOverlay({
     mod: "snowleopard",
     kind: "popup",
@@ -748,7 +807,7 @@ export function openMenu(items, at, o = {}) {
     width: w + sh * 2,
     height: h + sh,
     ...(at ? { at: { x: left, y: at.y } } : {}),
-    props: { role: "menu", items, owner: o.owner ?? null, attached: Boolean(o.attached), lpad: at ? at.x - left : sh },
+    props: { role: "menu", items, owner: o.owner ?? null, attached: Boolean(o.attached), lpad: at ? (at.x - left) / z : sh },
   });
   setShared("sl.menu", { owner: o.owner ?? null, id });
   return id;
@@ -862,7 +921,7 @@ export function perform(act) {
   if (act.pref) setPref(act.pref[0], act.pref[1]);
   if (act.newSpaceIn)
     pickFolder({ prompt: "New Space" })
-      .then((folder) => folder && run("space.new", { folder }))
+      .then((folder) => folder && run("space.new", { folder, machine: "" }))
       .catch(() => {});
 }
 
@@ -1000,7 +1059,7 @@ export function applyFrame(f) {
  */
 export function fitFrame() {
   if (shared("sl.dragging")) return;
-  const v = window.viewport_size();
+  const v = unzoomSize(window.viewport_size());
   if (!v?.width || !v?.height) return;
   const f = shared("sl.placed");
   if (!f?.w || !f?.h) return fitWindows(v);
@@ -1017,8 +1076,8 @@ export function fitFrame() {
 }
 
 /** A floating window's saved size and spot, fitted into the desktop (below the menu bar, above
- *  the Dock); with no spot it's centered, so a window always has one. */
-function fitBox(w, h, at, v = window.viewport_size()) {
+ *  the Dock); with no spot it's centered, so a window always has one. All values in design px. */
+function fitBox(w, h, at, v = unzoomSize(window.viewport_size())) {
   if (!v?.width || !v?.height) return { w, h, at };
   const floor = v.height - dockHeight();
   const fw = Math.round(Math.min(w, Math.max(WIN.minW, v.width - 8)));
@@ -1028,8 +1087,8 @@ function fitBox(w, h, at, v = window.viewport_size()) {
   return { w: fw, h: fh, at: fat, moved: fw !== w || fh !== h || !at || fat.x !== at.x || fat.y !== at.y };
 }
 
-/** A zoomed window's size and spot in px: most of the desktop, centered above the Dock. */
-function bigBox(v = window.viewport_size()) {
+/** A zoomed window's size and spot in design px: most of the desktop, centered above the Dock. */
+function bigBox(v = unzoomSize(window.viewport_size())) {
   if (!v?.width || !v?.height) return null;
   const floor = v.height - dockHeight();
   const w = Math.round(v.width * WIN.bigW);
@@ -1079,11 +1138,13 @@ export function fillDesktop() {
   run("layout.resize", { id: "desk-row", weight: 1 });
 }
 
-/** Records a part's size in shared "sl.desk" (the desk spacers, the window's width), when it changes. */
+/** Records a part's measured size in shared "sl.desk" (in design px), when it changes. */
 export function reportSize(slot, size) {
+  const s = unzoomSize(size);
+  if (!s) return;
   const all = shared("sl.desk") ?? {};
-  const w = Math.round(size.width);
-  const h = Math.round(size.height);
+  const w = Math.round(s.width);
+  const h = Math.round(s.height);
   if (all[slot]?.w === w && all[slot]?.h === h) return;
   setShared("sl.desk", { ...all, [slot]: { w, h } });
 }
@@ -1123,7 +1184,7 @@ export function startDrag(mode, e, width) {
     width: 1,
     height: 1,
     at: { x: 0, y: 0 },
-    props: { role: "drag", mode, start: { x: e.position.x, y: e.position.y }, frame: currentFrame(width) },
+    props: { role: "drag", mode, start: unzoomPoint(e.position), frame: currentFrame(width) },
   });
 }
 
@@ -1182,7 +1243,7 @@ function openTorn(tabId, o = {}) {
     keep: true,
     width: o.big ? big?.w ?? WIN.bigW : fit.w,
     height: o.big ? big?.h ?? WIN.bigH : fit.h,
-    ...(at ? { at } : {}),
+    ...(at ? { at: toScreen(at) } : {}),
     layout: {
       type: "column",
       radius: 5,
@@ -1273,11 +1334,11 @@ export function startTornResize(tabId, e, frame, target = null) {
     width: 1,
     height: 1,
     at: { x: 0, y: 0 },
-    props: { role: "drag", mode: "tornresize", tab: tabId, target, start: { x: e.position.x, y: e.position.y }, frame },
+    props: { role: "drag", mode: "tornresize", tab: tabId, target, start: unzoomPoint(e.position), frame },
   });
 }
 
-/** The main window's title and tab bars, in window coordinates: where a torn
+/** The main window's title and tab bars, in design px: where a torn
  *  window is dropped to put its tab back. */
 export function mainBars() {
   const placed = shared("sl.placed");
@@ -1298,7 +1359,7 @@ export function startTornMove(tabId, e, frame, winOverlay) {
     width: 1,
     height: 1,
     at: { x: 0, y: 0 },
-    props: { role: "drag", mode: "tornmove", tab: tabId, start: { x: e.position.x, y: e.position.y }, frame, winOverlay },
+    props: { role: "drag", mode: "tornmove", tab: tabId, start: unzoomPoint(e.position), frame, winOverlay },
   });
 }
 
@@ -1371,7 +1432,7 @@ export function startTear(tabId, e, name = "") {
     width: 1,
     height: 1,
     at: { x: 0, y: 0 },
-    props: { role: "drag", mode: "tear", tab: tabId, name, start: { x: e.position.x, y: e.position.y }, bounds: e.bounds ?? null },
+    props: { role: "drag", mode: "tear", tab: tabId, name, start: unzoomPoint(e.position), bounds: unzoomBounds(e.bounds) },
   });
 }
 
@@ -1403,6 +1464,7 @@ export function openWin(name, o = {}) {
   const n = { ...winState(name), ...o };
   if (!n.big) Object.assign(n, fitBox(n.w ?? APP_WIN[name].w, n.h ?? APP_WIN[name].h, n.at));
   const big = n.big ? bigBox() : null;
+  const spot = n.big ? big?.at ?? zoomedSpot() : n.at;
   const overlay = openOverlay({
     mod: "snowleopard",
     kind: "window",
@@ -1411,7 +1473,7 @@ export function openWin(name, o = {}) {
     keep: true,
     width: n.big ? big?.w ?? WIN.bigW : n.w ?? APP_WIN[name].w,
     height: n.big ? big?.h ?? WIN.bigH : n.h ?? APP_WIN[name].h,
-    ...((n.big ? big?.at ?? zoomedSpot() : n.at) ? { at: n.big ? big?.at ?? zoomedSpot() : n.at } : {}),
+    ...(spot ? { at: toScreen(spot) } : {}),
     // The size it opens at, so it draws its background before it has measured itself.
     props: { role: name, big: Boolean(n.big), ...(n.big ? {} : { size: [n.w ?? APP_WIN[name].w, n.h ?? APP_WIN[name].h] }) },
   });
@@ -1447,7 +1509,7 @@ export function noteWinSpot(name, b, cx, settle = false) {
   const go = () => {
     const n = winState(name);
     if (n.big || !n.open || n.min) return;
-    const at = { x: Math.round(b.x), y: Math.round(b.y) };
+    const at = { x: Math.round(unzoom(b.x)), y: Math.round(unzoom(b.y)) };
     const f = fitBox(n.w ?? APP_WIN[name].w, n.h ?? APP_WIN[name].h, at);
     if (f.moved) return moveWinTo(name, f);
     if (n.at?.x !== at.x || n.at?.y !== at.y) setWin(name, { at });

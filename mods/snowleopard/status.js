@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, run } from "herdr";
-import { C, FONT, GLYPH, key, paint, rrect, vgrad, embossed, plural, startDrag } from "./kit.js";
+import { C, FONT, GLYPH, key, unzoomSize, paint, rrect, vgrad, embossed, plural, startDrag } from "./kit.js";
 import { withStatus, nextAfterFocus, agentName, agentSpace } from "./notice.js";
 
 export default class StatusBar {
@@ -17,8 +17,9 @@ export default class StatusBar {
 
   render(_cx) {
     const live = key();
-    const w = this.size?.width ?? 0;
-    const h = this.size?.height ?? 23;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? 0;
+    const h = sz?.height ?? 23;
     const all = spaces();
     const tabs = all.reduce((n, s) => n + s.tabs.length, 0);
     const ags = agents();

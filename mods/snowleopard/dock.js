@@ -19,7 +19,7 @@ import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, run, shared, exec } from "herdr";
 import {
-  C, FONT, ICON, paint, rrect, oval, vgrad, programIcon, leadProgram, countBadge, openMenu, closeMenus, menuSize,
+  C, FONT, ICON, scaled, unzoomSize, paint, rrect, oval, vgrad, programIcon, leadProgram, countBadge, openMenu, closeMenus, menuSize,
   spaceItems, shortcut, embossed, torn, tabInfo, restoreTorn, dockApps, appIcon, appName, makeAppIcons, openWin, winState, WIN_APPS, openSlackTab, openLinearTab, slackTab, linearTab, imessageTab, openImessageTab, builtinApp, seedBuiltinApps, fetchBuiltinIcons, appImage,
   STATUS_WORD, tabLabel, pref, dockHeight,
 } from "./kit.js";
@@ -128,7 +128,7 @@ export default class Dock {
     // another window), which would keep the Dock up.
     const v = window.viewport_size();
     const m = window.mouse_position();
-    const over = Boolean(v?.height && m && m.x >= 0 && m.x <= v.width && m.y >= v.height - this.px - 2 && m.y <= v.height);
+    const over = Boolean(v?.height && m && m.x >= 0 && m.x <= v.width && m.y >= v.height - scaled(this.px) - 2 && m.y <= v.height);
     if (this.over && !over) this.leftAt = Date.now();
     this.over = over;
     const busy = over || this.hops.size > 0 || shared("sl.menu")?.owner === "dock" || Date.now() - this.leftAt < 700;
@@ -263,7 +263,7 @@ export default class Dock {
   menuAbove(items, bounds) {
     closeMenus();
     const { w, h } = menuSize(items);
-    const at = bounds ? { x: Math.max(4, bounds.x + bounds.width / 2 - w / 2), y: bounds.y - h - 8 } : undefined;
+    const at = bounds ? { x: Math.max(scaled(4), bounds.x + bounds.width / 2 - scaled(w) / 2), y: bounds.y - scaled(h + 8) } : undefined;
     openMenu(items, at, { owner: "dock" });
   }
 
@@ -410,8 +410,9 @@ export default class Dock {
   }
 
   render(_cx) {
-    const bw = this.size?.width ?? 0;
-    const bh = this.size?.height ?? 96;
+    const sz = unzoomSize(this.size);
+    const bw = sz?.width ?? 0;
+    const bh = sz?.height ?? 96;
     const items = this.items();
     const width = items.reduce((n, it) => n + (it.kind === "sep" ? SEP : ICON_SIZE), 0) + GAP * (items.length - 1) + PAD * 2;
     const left = Math.max(0, (bw - width) / 2);

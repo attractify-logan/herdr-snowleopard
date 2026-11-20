@@ -15,7 +15,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { props, exec, closeOverlay, run, shared } from "herdr";
 import {
-  C, FONT, GLYPH, key, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
+  C, FONT, GLYPH, key, zoom, unzoom, unzoomSize, scaled, scrollHeight, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
   closeWin, zoomWin, startTornResize, dockApps, appName, appImage, openWin, appTab, aquaScrollbar, dragScroll, endScroll,
 } from "./kit.js";
 import {
@@ -443,7 +443,9 @@ export default class IMessage {
     if (!p) return openMenu(items, undefined, { owner });
     const { h } = menuSize(items);
     const a = appSize();
-    const y = a && p.y + h + 12 > a.h ? Math.max(24, p.y - h) : p.y;
+    const sh = scaled(h);
+    const ah = a ? scaled(a.h) : 0;
+    const y = ah && p.y + sh + scaled(12) > ah ? Math.max(scaled(24), p.y - sh) : p.y;
     openMenu(items, { x: p.x, y }, { owner });
   }
 
@@ -524,7 +526,7 @@ export default class IMessage {
     ];
     closeMenus();
     const b = e.bounds;
-    openMenu(items, b ? { x: b.x, y: b.y + b.height + 2 } : undefined, { owner: "imessage-gear" });
+    openMenu(items, b ? { x: b.x, y: b.y + b.height + scaled(2) } : undefined, { owner: "imessage-gear" });
   }
 
   // ---- parts
@@ -835,12 +837,13 @@ export default class IMessage {
       this.follow = true;
     }
     this.drawn = `${this.vis.lo},${this.vis.hi}`;
-    const w = Math.max(0, (this.feedW ?? 0) - 15);
+    const w = Math.max(0, Math.round(unzoom(this.feedW ?? 0)) - 15);
     const maxW = Math.max(160, Math.round(w * 0.66));
     // A message's height depends on the one before (the day line, the sender), so the key has both,
     // and on what can come later: tapbacks, and a preview's picture.
     const k = (i) => `${rows[i].id}:${rows[i - 1]?.id ?? 0}:${rows[i].reacts?.length ? 1 : 0}${rows[i].link?.img ? 1 : 0}`;
-    const hs = this.heights(w);
+    const hk = `${w}@${zoom()}`;
+    const hs = this.heights(hk);
     const sizes = rows.map((_m, i) => hs.get(k(i)) ?? 40);
     const todo = w > 0 ? rows.map((_m, i) => i).filter((i) => !hs.has(k(i))).slice(0, 60) : [];
     return v_flex()
@@ -872,7 +875,7 @@ export default class IMessage {
                 .left(0)
                 .w(w)
                 .opacity(0)
-                .children(todo.map((i) => v_flex().id(`ims-${k(i)}`).w(w).on_size_change((size, cx) => this.measured(w, k(i), size.height, cx)).child(this.safeMessage(rows[i], rows[i - 1], c, maxW)))),
+                .children(todo.map((i) => v_flex().id(`ims-${k(i)}`).w(w).on_size_change((size, cx) => this.measured(hk, k(i), unzoom(size.height), cx)).child(this.safeMessage(rows[i], rows[i - 1], c, maxW)))),
             ),
           )
           .child(
@@ -907,7 +910,7 @@ export default class IMessage {
   scrollbar(sizes) {
     const count = sizes.length;
     const { lo, hi } = this.vis;
-    const view = this.sb.h ?? 0;
+    const view = scrollHeight(this.sb);
     const at = [];
     let total = 0;
     for (const h of sizes) {
@@ -942,7 +945,7 @@ export default class IMessage {
   }
 
   composer(live) {
-    const w = Math.max(0, (this.mainW ?? 0) - 24);
+    const w = Math.max(0, (this.mainW ? Math.round(unzoom(this.mainW)) : 0) - 24);
     const h = 26;
     const c = this.conv();
     return div()
@@ -1057,10 +1060,11 @@ export default class IMessage {
           .on_mouse_down("left", (e, cx) => {
             cx.stop_propagation();
             const b = e.bounds;
-            if (!b || !this.size) return;
-            const fw = Math.round(this.size.width);
-            const fh = Math.round(this.size.height);
-            startTornResize(null, e, { x: Math.round(b.x + b.width - fw), y: Math.round(b.y + b.height - fh), w: fw, h: fh }, "imessage");
+            const sz = unzoomSize(this.size);
+            if (!b || !sz) return;
+            const fw = Math.round(sz.width);
+            const fh = Math.round(sz.height);
+            startTornResize(null, e, { x: Math.round(unzoom(b.x + b.width) - fw), y: Math.round(unzoom(b.y + b.height) - fh), w: fw, h: fh }, "imessage");
           }),
       );
   }
@@ -1174,8 +1178,9 @@ export default class IMessage {
       this.closing = true;
       closeOverlay(p.overlay);
     }
-    const w = this.size?.width ?? p.size?.[0] ?? 0;
-    const h = this.size?.height ?? p.size?.[1] ?? 0;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? p.size?.[0] ?? 0;
+    const h = sz?.height ?? p.size?.[1] ?? 0;
     const live = key();
     const body = !this.ready
       ? div().flex_1().h_full().bg("#ffffff")

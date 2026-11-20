@@ -14,7 +14,7 @@ import { div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, run, spaces, agents, panes, updates, home } from "herdr";
 import {
-  C, FONT, ICON, paint, rrect, vgrad, aquaButton, programIcon, plural, base, dockApps, addDockApp, removeDockApp, listApps, makeAppIcons, builtinApp, BUILTIN_APPS, appImage,
+  C, FONT, ICON, unzoom, unzoomSize, paint, rrect, vgrad, aquaButton, programIcon, plural, base, dockApps, addDockApp, removeDockApp, listApps, makeAppIcons, builtinApp, BUILTIN_APPS, appImage,
   appIcon, appName, pref, setPref, tabLabel, openSheet, bead, statusMark, perform,
 } from "./kit.js";
 
@@ -106,8 +106,9 @@ export default class Sheet {
   }
 
   frame(body, ok) {
-    const w = this.size?.width ?? props()?.size?.[0] ?? 0;
-    const h = this.size?.height ?? props()?.size?.[1] ?? 0;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? props()?.size?.[0] ?? 0;
+    const h = sz?.height ?? props()?.size?.[1] ?? 0;
     return div()
       .id("root")
       .on_size_change((size, cx) => {
@@ -169,7 +170,7 @@ export default class Sheet {
   about() {
     const u = updates();
     const ok = () => this.close();
-    const w = this.size?.width ?? props()?.size?.[0] ?? 0;
+    const w = (this.size ? unzoom(this.size.width) : null) ?? props()?.size?.[0] ?? 0;
     // A slim title strip with the red light, as 10.6's About panels have (only red is active).
     const strip = div()
       .relative()

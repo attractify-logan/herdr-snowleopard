@@ -18,7 +18,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { props, closeOverlay, shared, setShared } from "herdr";
-import { C, FONT, ICON, placeFrame, setSavedFrame, desktopLimits, tearOff, tearSpot, dockHeight, resizeTorn, resizeWin, mainBars, moveTorn, putBack, torn, paint, rrect, vgrad, embossed, WIN, MIN_W, MIN_H } from "./kit.js";
+import { C, FONT, ICON, unzoomSize, unzoomPoint, placeFrame, setSavedFrame, desktopLimits, tearOff, tearSpot, dockHeight, resizeTorn, resizeWin, mainBars, moveTorn, putBack, torn, paint, rrect, vgrad, embossed, WIN, MIN_W, MIN_H } from "./kit.js";
 
 export default class Drag {
   init(_p, cx) {
@@ -42,25 +42,27 @@ export default class Drag {
   move(e, cx) {
     const p = props() ?? {};
     if (!p.start) return;
+    const pos = unzoomPoint(e.position);
     if (p.mode === "tornresize" || p.mode === "tornmove") {
-      this.pos = { x: e.position.x, y: e.position.y };
+      this.pos = pos;
       return cx.notify();
     }
     if (p.mode === "tear") {
-      this.pos = { x: e.position.x, y: e.position.y };
+      this.pos = pos;
       this.out = this.out || Math.abs(this.pos.y - p.start.y) >= 28;
       return cx.notify();
     }
-    if (!this.size) return;
-    const lim = desktopLimits(this.size);
+    const sz = unzoomSize(this.size);
+    if (!sz) return;
+    const lim = desktopLimits(sz);
     if (!this.frame) {
       this.frame = this.startFrame(p, lim);
       // A placed window is already laid out at its frame; a zoomed one isn't.
       this.shown = p.frame.h !== null && p.frame.h !== undefined ? this.frame : null;
     }
     const f = this.frame;
-    const dx = Math.round(e.position.x - p.start.x);
-    const dy = Math.round(e.position.y - p.start.y);
+    const dx = Math.round(pos.x - p.start.x);
+    const dy = Math.round(pos.y - p.start.y);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const next =
       p.mode === "resize"
@@ -94,11 +96,12 @@ export default class Drag {
   movedFrame() {
     const p = props() ?? {};
     const f = p.frame;
+    const sz = unzoomSize(this.size);
     const x = f.x + (this.pos.x - p.start.x);
     const y = f.y + (this.pos.y - p.start.y);
     // Never dropped over the Dock: the whole window stays above it.
-    const maxX = this.size ? this.size.width - 60 : x;
-    const maxY = this.size ? Math.max(22, this.size.height - dockHeight() - f.h) : y;
+    const maxX = sz ? sz.width - 60 : x;
+    const maxY = sz ? Math.max(22, sz.height - dockHeight() - f.h) : y;
     return { x: Math.round(Math.max(-f.w + 60, Math.min(maxX, x))), y: Math.round(Math.max(22, Math.min(maxY, y))) };
   }
 
@@ -106,9 +109,10 @@ export default class Drag {
   tornFrame() {
     const p = props() ?? {};
     const f = p.frame;
+    const sz = unzoomSize(this.size);
     const at = this.pos ?? p.start;
-    const maxW = this.size ? this.size.width - f.x : Infinity;
-    const maxH = this.size ? this.size.height - dockHeight() - f.y : Infinity;
+    const maxW = sz ? sz.width - f.x : Infinity;
+    const maxH = sz ? sz.height - dockHeight() - f.y : Infinity;
     const w = Math.round(Math.max(WIN.minW, Math.min(maxW, f.w + at.x - p.start.x)));
     const h = Math.round(Math.max(WIN.minH, Math.min(maxH, f.h + at.y - p.start.y)));
     return { x: f.x, y: f.y, w, h };
@@ -129,7 +133,7 @@ export default class Drag {
     }
     if (p.mode === "tear" && this.out && this.pos && !this.done) {
       this.done = true;
-      tearOff(p.tab, tearSpot(this.pos, this.grab(), this.size));
+      tearOff(p.tab, tearSpot(this.pos, this.grab(), unzoomSize(this.size)));
     }
     if (this.want) {
       this.flush();
@@ -206,7 +210,7 @@ export default class Drag {
         .child(div().absolute().top(0).left(0).size_full().flex().items_center().justify_center().child(embossed(p.name ?? "", { size: 11, color: "#000000", truncate: true })));
     }
     // The window to be: an Aqua title over a dark, see-through body.
-    const at = tearSpot(this.pos, this.grab(), this.size);
+    const at = tearSpot(this.pos, this.grab(), unzoomSize(this.size));
     const w = WIN.w;
     const h = WIN.h;
     const t = WIN.title;

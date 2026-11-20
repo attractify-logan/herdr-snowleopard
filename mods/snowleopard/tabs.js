@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, run } from "herdr";
-import { C, FONT, GLYPH, key, fillGrad, embossed, statusMark, openMenu, closeMenus, shortcut, tabClose, torn, canTear, startTear, tabLabel, STATUS_WORD, askCloseTab, newTab, openSheet, raiseTorn } from "./kit.js";
+import { C, FONT, GLYPH, key, unzoom, scaled, fillGrad, embossed, statusMark, openMenu, closeMenus, shortcut, tabClose, torn, canTear, startTear, tabLabel, STATUS_WORD, askCloseTab, newTab, openSheet, raiseTorn } from "./kit.js";
 
 export default class Tabs {
   init() {
@@ -23,7 +23,7 @@ export default class Tabs {
     closeMenus();
     const items = hidden.map((t) => ({ label: tabLabel(s.id, t), detail: STATUS_WORD[t.status] ?? "", act: { run: ["tab.select", { id: t.id }] } }));
     const b = e.bounds;
-    openMenu(items, b ? { x: b.x, y: b.y + b.height + 2 } : { x: e.position.x, y: e.position.y }, { owner: "tab-overflow" });
+    openMenu(items, b ? { x: b.x, y: b.y + b.height + scaled(2) } : { x: e.position.x, y: e.position.y }, { owner: "tab-overflow" });
   }
 
   menu(s, t, e) {
@@ -62,7 +62,7 @@ export default class Tabs {
     }
     const edge = live ? "#7e7e7e" : "#acacac";
     // Tabs keep at least 90 pt; the rest wait in the » menu (the shown tab never does).
-    const W = this.size?.width ?? 0;
+    const W = this.size ? unzoom(this.size.width) : 0;
     let room = W > 0 ? Math.max(1, Math.floor((W - 28) / 90)) : tabs.length;
     if (tabs.length > room) room = Math.max(1, Math.floor((W - 28 - 24) / 90));
     let shownTabs = tabs;

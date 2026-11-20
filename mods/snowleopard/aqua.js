@@ -11,7 +11,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { props, panes, closeOverlay, run } from "herdr";
 import {
-  C, GLYPH, ICON, WIN, key, paint, rrect, vgrad, embossed, bead, closeMenus, openMenu, openSheet, torn, tabInfo, putBack, minimizeTorn, zoomTorn,
+  C, GLYPH, ICON, WIN, key, unzoom, unzoomSize, paint, rrect, vgrad, embossed, bead, closeMenus, openMenu, openSheet, torn, tabInfo, putBack, minimizeTorn, zoomTorn,
   placeTorn, startTornResize, appSize, startTornMove,
 } from "./kit.js";
 
@@ -19,8 +19,9 @@ export default class AquaWindow {
   // The bottom edge: Terminal's window frame below the terminals, with the
   // resize grip in the corner. A press elsewhere on it moves the window.
   bar(p) {
-    const w = this.size?.width ?? 0;
-    const h = this.size?.height ?? WIN.bar;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? 0;
+    const h = sz?.height ?? WIN.bar;
     const live = key();
     return div()
       .id("root")
@@ -55,10 +56,10 @@ export default class AquaWindow {
             // The grip sits in the window's bottom right corner: that and the size give its
             // frame. The bar is as wide as the window; a zoomed one's height is a share of the app.
             const a = appSize();
-            const fw = Math.round(this.size?.width ?? t.w ?? WIN.w);
+            const fw = Math.round((this.size ? unzoom(this.size.width) : null) ?? t.w ?? WIN.w);
             const fh = t.big && a ? Math.round(a.h * WIN.bigH) : t.h ?? WIN.h;
-            const right = b.x + b.width;
-            const bottom = b.y + b.height;
+            const right = unzoom(b.x + b.width);
+            const bottom = unzoom(b.y + b.height);
             startTornResize(p.tab, e, { x: Math.round(right - fw), y: Math.round(bottom - fh), w: fw, h: fh });
           }),
       );
@@ -95,15 +96,16 @@ export default class AquaWindow {
         if (torn()[id] && !torn()[id].min) run("tab.settle", { id });
       });
     }
-    const w = this.size?.width ?? 0;
-    const h = this.size?.height ?? 22;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? 0;
+    const h = sz?.height ?? 22;
     const live = key();
     const on = live || this.lit;
     const pane = panes().find((x) => x.tab === id && x.terminal === info?.terminals[0]);
     const who = pane?.program && !pane.program.shell ? pane.program.name : null;
     const title = info ? `${info.space.name} — ${info.tab.named ? info.tab.name : who ?? `Tab ${info.tab.name}`}` : "";
     // Only the standard-size window's spot is kept; zoomed ones open centered.
-    const place = (b, dx, dy) => b && !torn()[id]?.big && placeTorn(id, { x: Math.round(b.x - dx), y: Math.round(b.y - dy) });
+    const place = (b, dx, dy) => b && !torn()[id]?.big && placeTorn(id, { x: Math.round(unzoom(b.x) - dx), y: Math.round(unzoom(b.y) - dy) });
     const lights = [
       ["close", GLYPH.close, "Close Tab…", () => openSheet("closetab", { tab: id })],
       ["min", GLYPH.minus, "Minimize to the Dock", () => minimizeTorn(id, p.overlay)],
@@ -130,7 +132,7 @@ export default class AquaWindow {
         if (!b || !t) return;
         const a = appSize();
         const fh = t.big && a ? Math.round(a.h * WIN.bigH) : t.h ?? WIN.h;
-        startTornMove(id, e, { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: fh }, p.overlay);
+        startTornMove(id, e, { x: Math.round(unzoom(b.x)), y: Math.round(unzoom(b.y)), w: Math.round(unzoom(b.width)), h: fh }, p.overlay);
       })
       .on_mouse_down("right", (e, cx) => {
         cx.stop_propagation();

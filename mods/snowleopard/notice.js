@@ -16,7 +16,7 @@
 import { h_flex, v_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, run, spaces, agents } from "herdr";
 import { div, image } from "gpui-kit";
-import { FONT, paint, rrect, vgrad, programIcon, tabLabel } from "./kit.js";
+import { FONT, unzoomSize, toScreen, paint, rrect, vgrad, programIcon, tabLabel } from "./kit.js";
 
 // The panel, and the window around it: room for the shadow at the sides and below.
 const PW = 320;
@@ -75,7 +75,7 @@ export function showNotice(a, previous) {
 
 /** Opens a notice in the first free spot down the right edge. n: { title, detail, icon | program, action | address, timeout (ms) }. */
 export function showBanner(n) {
-  const v = window.viewport_size();
+  const v = unzoomSize(window.viewport_size());
   const now = Date.now();
   const timeout = n.timeout ?? SECONDS * 1000;
   let i = SLOTS.findIndex((until) => !until || until < now);
@@ -88,7 +88,7 @@ export function showBanner(n) {
     frame: "none",
     width: W,
     height: H,
-    ...(v?.width ? { at: { x: Math.round(v.width - W - 4), y: MENUBAR + 6 + i * (PH + 6) } } : {}),
+    ...(v?.width ? { at: toScreen({ x: Math.round(v.width - W - 4), y: MENUBAR + 6 + i * (PH + 6) }) } : {}),
     props: { role: "notice", ...n, timeout, size: [W, H] },
   });
 }
@@ -134,8 +134,9 @@ export default class Notice {
     };
     // Inside Herdr's toast frame (its edge, corners and shadow): the fill, rounded as the frame is.
     if (p.role !== "notice") {
-      const w = this.size?.width ?? 0;
-      const h = this.size?.height ?? 0;
+      const sz = unzoomSize(this.size);
+      const w = sz?.width ?? 0;
+      const h = sz?.height ?? 0;
       return div()
         .id("root")
         .relative()

@@ -16,7 +16,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, TextView, v_virtual_list, VirtualListScrollHandle, Scrollbar } from "gpui-base";
 import { props, exec, closeOverlay, run, shared } from "herdr";
 import {
-  C, FONT, GLYPH, key, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
+  C, FONT, GLYPH, key, unzoom, unzoomSize, scaled, paint, rrect, vgrad, fillGrad, embossed, bead, textured, aquaButton, closeMenus, openMenu, menuSize, appSize, winState, setWin, noteWinSpot,
   closeWin, zoomWin, startTornResize, dockApps, appName, openWin, appTab, aquaScrollbar, dragScroll, endScroll, builtinApp, appImage,
 } from "./kit.js";
 import { KEEP, KEYCHAIN, DEMO, Q, gql, listQuery, manyQuery, plain, savedKey, signIn, forget, setUnread, linearShown, inboxUnread } from "./linearapi.js";
@@ -859,7 +859,9 @@ export default class Linear {
     if (!p) return openMenu(items, undefined, { owner });
     const { h } = menuSize(items);
     const a = appSize();
-    const y = a && p.y + h + 12 > a.h ? Math.max(24, p.y - h) : p.y;
+    const sh = scaled(h);
+    const ah = a ? scaled(a.h) : 0;
+    const y = ah && p.y + sh + scaled(12) > ah ? Math.max(scaled(24), p.y - sh) : p.y;
     openMenu(items, { x: p.x, y }, { owner });
   }
 
@@ -884,7 +886,7 @@ export default class Linear {
     if (!items.length) return;
     closeMenus();
     const b = e.bounds;
-    openMenu(items, b ? { x: b.x, y: b.y + b.height + 2 } : undefined, { owner: `linear-${field}` });
+    openMenu(items, b ? { x: b.x, y: b.y + b.height + scaled(2) } : undefined, { owner: `linear-${field}` });
   }
 
   stateItems(it, set) {
@@ -1011,7 +1013,7 @@ export default class Linear {
     ];
     closeMenus();
     const b = e.bounds;
-    openMenu(items, b ? { x: b.x, y: b.y + b.height + 2 } : undefined, { owner: "linear-gear" });
+    openMenu(items, b ? { x: b.x, y: b.y + b.height + scaled(2) } : undefined, { owner: "linear-gear" });
   }
 
   /** The link for what's shown: the open issue or notification, else the source. */
@@ -1258,7 +1260,7 @@ export default class Linear {
   /** The table's columns at a width: [key, label, width] (one is null: the rest of the row). */
   columns() {
     if (KEEP.src === "inbox") return [["dot", "", 20], ["from", "From", 130], ["subject", "Subject", null], ["date", "Date", 86]];
-    const w = this.mainW ?? 600;
+    const w = this.mainW ? unzoom(this.mainW) : 600;
     const cols = [["pri", "", 24], ["id", "ID", 80], ["title", "Title", null], ["state", "Status", 120]];
     if (w > 560) cols.push(["who", "Assignee", 110]);
     cols.push(["date", this.show() === "closed" ? "Closed" : "Updated", 86]);
@@ -1620,7 +1622,7 @@ export default class Linear {
   }
 
   composer(live) {
-    const w = Math.max(0, (this.mainW ?? 0) - 24);
+    const w = Math.max(0, (this.mainW ? unzoom(this.mainW) : 0) - 24);
     const h = 26;
     return div()
       .id("ln-compose")
@@ -1646,7 +1648,7 @@ export default class Linear {
 
   /** Mail's split: the list above, the issue below, a gray bar between. */
   main(live) {
-    const h = this.mainH ?? 0;
+    const h = this.mainH ? Math.round(unzoom(this.mainH)) : 0;
     const top = Math.max(120, Math.min(h - 180, Math.round(h * 0.4)));
     return v_flex()
       .id("ln-main")
@@ -1768,10 +1770,11 @@ export default class Linear {
           .on_mouse_down("left", (e, cx) => {
             cx.stop_propagation();
             const b = e.bounds;
-            if (!b || !this.size) return;
-            const fw = Math.round(this.size.width);
-            const fh = Math.round(this.size.height);
-            startTornResize(null, e, { x: Math.round(b.x + b.width - fw), y: Math.round(b.y + b.height - fh), w: fw, h: fh }, "linear");
+            const sz = unzoomSize(this.size);
+            if (!b || !sz) return;
+            const fw = Math.round(sz.width);
+            const fh = Math.round(sz.height);
+            startTornResize(null, e, { x: Math.round(unzoom(b.x + b.width) - fw), y: Math.round(unzoom(b.y + b.height) - fh), w: fw, h: fh }, "linear");
           }),
       );
   }
@@ -1867,8 +1870,9 @@ export default class Linear {
       this.closing = true;
       closeOverlay(p.overlay);
     }
-    const w = this.size?.width ?? props()?.size?.[0] ?? 0;
-    const h = this.size?.height ?? props()?.size?.[1] ?? 0;
+    const sz = unzoomSize(this.size);
+    const w = sz?.width ?? props()?.size?.[0] ?? 0;
+    const h = sz?.height ?? props()?.size?.[1] ?? 0;
     const live = key();
     const body = !this.ready
       ? div().flex_1().h_full().bg("#ffffff")
