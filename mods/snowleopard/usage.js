@@ -16,12 +16,17 @@ const EVERY = 5 * 60 * 1000;
 
 // A file of ready-made lines (`claude max {...}`, `codex - {...}`) in Herdr's
 // folder stands in for both services: demo data for screenshots.
+//
+// Claude's login file also holds the tokens of its MCP servers, each under
+// "accessToken" too, so Claude's own is read from after "claudeAiOauth" and
+// nowhere else: no other service's token is ever sent to it.
 const SCRIPT = `
 d="$HOME/.config/herdr-app/usage-demo.txt"
 if [ -f "$d" ]; then cat "$d"; exit 0; fi
 j=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null || cat "$HOME/.claude/.credentials.json" 2>/dev/null)
-t=$(printf %s "$j" | grep -o '"accessToken" *: *"[^"]*"' | head -1 | sed 's/.*"\\([^"]*\\)"$/\\1/')
-p=$(printf %s "$j" | grep -o '"subscriptionType" *: *"[^"]*"' | head -1 | sed 's/.*"\\([^"]*\\)"$/\\1/')
+c=$(printf %s "$j" | tr -d '\\n' | sed -n 's/.*"claudeAiOauth"//p')
+t=$(printf %s "$c" | grep -o '"accessToken" *: *"[^"]*"' | head -1 | sed 's/.*"\\([^"]*\\)"$/\\1/')
+p=$(printf %s "$c" | grep -o '"subscriptionType" *: *"[^"]*"' | head -1 | sed 's/.*"\\([^"]*\\)"$/\\1/')
 if [ -n "$t" ]; then
   r=$(printf 'Authorization: Bearer %s\\n' "$t" | curl -fsS -m 10 -H @- -H 'anthropic-beta: oauth-2025-04-20' https://api.anthropic.com/api/oauth/usage 2>/dev/null | tr -d '\\n')
   [ -n "$r" ] && printf 'claude %s %s\\n' "\${p:-?}" "$r"
